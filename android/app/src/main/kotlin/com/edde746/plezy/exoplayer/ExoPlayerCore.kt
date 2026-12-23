@@ -565,7 +565,16 @@ class ExoPlayerCore(private val activity: Activity) :
 
   @Volatile private var activeDoviMp4Wrapper: DoviExtractorWrapper? = null
 
+  /**
+   * The user's "Disable Dolby Vision" setting. Wins over every other mode: the DV metadata is
+   * stripped from each HEVC Dolby Vision stream that has a backward-compatible base layer, so it
+   * plays as its HDR10/HLG/SDR layer. Set before [initialize] for the first file, or through
+   * [setDolbyVisionDisabled] afterwards.
+   */
+  @Volatile var dolbyVisionDisabled = false
+
   private fun getConfiguredDvMode(): DvConversionMode {
+    if (dolbyVisionDisabled) return DvConversionMode.HEVC_STRIP
     val override = debugDvModeOverride
     if (override != null) return override
 
@@ -750,13 +759,14 @@ class ExoPlayerCore(private val activity: Activity) :
       // change mode and reload without reinitializing the player.
       val wrappedExtractorsFactory = androidx.media3.extractor.ExtractorsFactory {
         val currentDvMode = this.dvMode
+        val stripAllDv = this.dolbyVisionDisabled
         val doviEnabled = currentDvMode != DvConversionMode.DISABLED
         extractorsFactory.createExtractors().map { extractor ->
           when {
             extractor is MatroskaExtractor -> {
               val assExtractor = ZlibMatroskaExtractor(subtitleParserFactory, handler)
               val inner = if (doviEnabled) {
-                DoviExtractorWrapper(assExtractor, currentDvMode) { level, prefix, message ->
+                DoviExtractorWrapper(assExtractor, currentDvMode, stripAllDv) { level, prefix, message ->
                   emitLog(level, prefix, message)
                 }.also {
                   activeDoviMkvWrapper = it
@@ -768,7 +778,7 @@ class ExoPlayerCore(private val activity: Activity) :
               CuelessSeekExtractorWrapper(inner)
             }
             doviEnabled && (extractor is Mp4Extractor || extractor is FragmentedMp4Extractor) -> {
-              DoviExtractorWrapper(extractor, currentDvMode) { level, prefix, message ->
+              DoviExtractorWrapper(extractor, currentDvMode, stripAllDv) { level, prefix, message ->
                 emitLog(level, prefix, message)
               }.also {
                 activeDoviMp4Wrapper = it
@@ -1613,11 +1623,13 @@ class ExoPlayerCore(private val activity: Activity) :
   private fun buildDvPlaybackInfo(format: Format?, decoderName: String?): DvPlaybackInfo? {
     val doviTrack = activeDoviTrackOutput()
     val conversionActive = doviTrack?.conversionActive == true
-    val sourceProfile = if (conversionActive) 7 else (dolbyVisionProfile(format) ?: return null)
+    val sourceProfile = if (conversionActive) doviTrack!!.sourceProfile else (dolbyVisionProfile(format) ?: return null)
     val decoder = decoderName ?: decoderInitName ?: getVideoDecoderInfo(format) ?: "unknown"
     val mimeType = format?.sampleMimeType
 
     val (path, reason) = when {
+      conversionActive && dolbyVisionDisabled ->
+        "DV off -> HEVC" to "Dolby Vision is disabled; the Profile $sourceProfile DV metadata is removed and the base layer plays"
       sourceProfile == 7 && dvMode == DvConversionMode.DV81 ->
         "P7 -> P8.1" to "Profile 7 conversion is active; RPU metadata is converted to Profile 8.1"
       sourceProfile == 7 && dvMode == DvConversionMode.HEVC_STRIP ->
@@ -3732,6 +3744,19 @@ class ExoPlayerCore(private val activity: Activity) :
     emitLog("info", "dv-debug", "P7 DV conversion mode set to $debugMode (active=$dvMode)")
     reloadCurrentMediaForDvMode()
     return true
+  }
+
+  /** Applies the "Disable Dolby Vision" setting, reloading the current media when it changes the output. */
+  fun setDolbyVisionDisabled(disabled: Boolean) {
+    if (dolbyVisionDisabled == disabled) return
+    dolbyVisionDisabled = disabled
+    dvMode = getConfiguredDvMode()
+    // A fresh decision: the native-P7 fallback may need to run again for the new state.
+    dv7RetryAttempted = debugDvModeOverride != null
+    activeDoviMkvWrapper = null
+    activeDoviMp4Wrapper = null
+    emitLog("info", "dv-debug", "Dolby Vision ${if (disabled) "disabled" else "enabled"} (active=$dvMode)")
+    reloadCurrentMediaForDvMode()
   }
 
   private fun reloadCurrentMediaForDvMode(): Boolean {

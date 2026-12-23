@@ -349,6 +349,9 @@ class ExoPlayerPlugin :
         }
         playerCore = core
         coreInstanceId = call.argument<Number>("instanceId")?.toLong()
+        // Dart writes this before initialize; it must be in place before the core picks
+        // its first DV mode.
+        core.dolbyVisionDisabled = pendingMpvProperties["dolby-vision-output"] == "no"
         val success = core.initialize(
           tunnelingEnabled = tunnelingEnabled,
           audioPassthroughEnabled = audioPassthroughEnabled,
@@ -1242,6 +1245,9 @@ class ExoPlayerPlugin :
       // events to the visible screen (Dart sets 'yes' for cover mode / zoom > 1)
       "sub-ass-force-margins" -> playerCore?.setAssForceMargins(value == "yes")
       "force-seekable" -> playerCore?.setForceSeekable(value == "yes")
+      // The "Disable Dolby Vision" setting. The value is also kept in
+      // pendingMpvProperties below, which seeds a core created later and the mpv fallback.
+      "dolby-vision-output" -> playerCore?.setDolbyVisionDisabled(value == "no")
     }
 
     // Before fallback this is queue acceptance, not a completed MPV write.

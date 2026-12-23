@@ -28,6 +28,12 @@ import androidx.media3.extractor.TrackOutput
 class DoviConvertingTrackOutput(
   delegate: TrackOutput,
   private val dvMode: DvConversionMode = DvConversionMode.HEVC_STRIP,
+  /**
+   * The user turned Dolby Vision off: also strip HEVC-based profiles other than 7 that carry a
+   * backward-compatible base layer (4 and 8), not only the Profile 7 the auto path handles.
+   * Profile 5 is left alone because its base layer is not viewable without the RPU.
+   */
+  private val stripAllCompatibleProfiles: Boolean = false,
   private val emitLog: ((String, String, String) -> Unit)? = null
 ) : BufferedTransformingTrackOutput(delegate, INITIAL_BUFFER_SIZE) {
 
@@ -42,6 +48,10 @@ class DoviConvertingTrackOutput(
   }
 
   var conversionActive = false
+    private set
+
+  /** Dolby Vision profile of the source stream once [conversionActive]. */
+  var sourceProfile = 7
     private set
   var strippedNalCount = 0L
     private set
@@ -78,10 +88,12 @@ class DoviConvertingTrackOutput(
   override fun format(format: Format) {
     if (!conversionActive) {
       val codecs = format.codecs
-      if (isDvProfile7Codec(codecs)) {
+      val isProfile7 = isDvProfile7Codec(codecs)
+      if (isProfile7 || (stripAllCompatibleProfiles && isDvHevcWithBaseLayerCodec(codecs))) {
         val codecString = codecs ?: ""
         conversionActive = true
-        logInfo("DV Profile 7 detected ($codecString), mode=$dvMode")
+        sourceProfile = dvProfileOf(codecs) ?: 7
+        logInfo("DV Profile $sourceProfile detected ($codecString), mode=$dvMode")
         when (dvMode) {
           DvConversionMode.DV81 -> logInfo("DV81: Kodi-style libdovi conversion (convert RPU type 62, drop EL type 63)")
           DvConversionMode.HEVC_STRIP -> logInfo("HEVC_STRIP: Kodi-compatible strip (drop RPU type 62 and EL type 63 only)")
@@ -583,6 +595,15 @@ class DoviConvertingTrackOutput(
     val normalized = codecs?.lowercase() ?: return false
     return normalized.startsWith("dvhe.07") || normalized.startsWith("dvh1.07")
   }
+
+  private fun dvProfileOf(codecs: String?): Int? {
+    val normalized = codecs?.lowercase() ?: return null
+    if (!normalized.startsWith("dvhe.") && !normalized.startsWith("dvh1.")) return null
+    return normalized.substring(5).substringBefore('.').toIntOrNull()
+  }
+
+  /** HEVC Dolby Vision profiles whose base layer plays as HDR10, HLG or SDR (4, 7, 8). */
+  private fun isDvHevcWithBaseLayerCodec(codecs: String?): Boolean = dvProfileOf(codecs) in setOf(4, 7, 8)
 
   private fun classifyNal(data: ByteArray, offset: Int, len: Int, convertRpu: Boolean): NalAction {
     if (len < 2) return NalAction.KEEP

@@ -87,6 +87,45 @@ class DoviConvertingTrackOutputTest {
     assertTrue(messages.none { it.startsWith("Bad supplemental sample") })
   }
 
+  @Test
+  fun disabledDolbyVisionPresentsProfile8AsPlainHevc() {
+    val delegate = RecordingTrackOutput()
+    val output = DoviConvertingTrackOutput(delegate, DvConversionMode.HEVC_STRIP, stripAllCompatibleProfiles = true)
+
+    output.format(dolbyVisionFormat("dvhe.08.06"))
+
+    assertTrue(output.conversionActive)
+    assertEquals(8, output.sourceProfile)
+    assertEquals(MimeTypes.VIDEO_H265, delegate.formats.single().sampleMimeType)
+  }
+
+  @Test
+  fun profile8IsUntouchedWhenDolbyVisionIsNotDisabled() {
+    val delegate = RecordingTrackOutput()
+    val output = DoviConvertingTrackOutput(delegate, DvConversionMode.HEVC_STRIP)
+
+    output.format(dolbyVisionFormat("dvhe.08.06"))
+
+    assertTrue(!output.conversionActive)
+    assertEquals(MimeTypes.VIDEO_DOLBY_VISION, delegate.formats.single().sampleMimeType)
+  }
+
+  @Test
+  fun disabledDolbyVisionKeepsProfile5BecauseItHasNoViewableBaseLayer() {
+    val delegate = RecordingTrackOutput()
+    val output = DoviConvertingTrackOutput(delegate, DvConversionMode.HEVC_STRIP, stripAllCompatibleProfiles = true)
+
+    output.format(dolbyVisionFormat("dvhe.05.06"))
+
+    assertTrue(!output.conversionActive)
+    assertEquals(MimeTypes.VIDEO_DOLBY_VISION, delegate.formats.single().sampleMimeType)
+  }
+
+  private fun dolbyVisionFormat(codecs: String): Format = Format.Builder()
+    .setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION)
+    .setCodecs(codecs)
+    .build()
+
   private fun activateProfile7(output: TrackOutput) {
     output.format(
       Format.Builder()
@@ -118,9 +157,12 @@ class DoviConvertingTrackOutputTest {
 
   private class RecordingTrackOutput : TrackOutput {
     val samples = mutableListOf<ByteArray>()
+    val formats = mutableListOf<Format>()
     private val pending = ByteArrayOutputStream()
 
-    override fun format(format: Format) = Unit
+    override fun format(format: Format) {
+      formats.add(format)
+    }
 
     override fun sampleData(
       input: DataReader,

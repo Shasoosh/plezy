@@ -57,12 +57,12 @@ class PlaybackSettingsScreen extends StatelessWidget {
             (Platform.isMacOS && svc.read(SettingsService.matchRefreshRate)) ||
             (Platform.isAndroid &&
                 (svc.read(SettingsService.matchContentFrameRate) || svc.read(SettingsService.matchContentResolution)));
-        // Android mpv and Apple TV only: ExoPlayer is not taking new features, and
-        // elsewhere no Dolby Vision signal ever reaches the display.
-        final showDisableDolbyVision = (Platform.isAndroid && !exoActive) || PlatformDetector.isAppleTV();
-        // With Dolby Vision disabled mpv strips every Profile 7 file, so the
-        // conversion choices would change nothing.
-        final showDvConversionMode = Platform.isAndroid && (exoActive || !svc.read(SettingsService.disableDolbyVision));
+        // Android and Apple TV only: elsewhere no Dolby Vision signal ever
+        // reaches the display.
+        final showDisableDolbyVision = Platform.isAndroid || PlatformDetector.isAppleTV();
+        // With Dolby Vision disabled both backends strip the Dolby Vision
+        // metadata, so the conversion choices would change nothing.
+        final showDvConversionMode = Platform.isAndroid && !svc.read(SettingsService.disableDolbyVision);
 
         return SettingsPage(
           title: Text(t.settings.videoPlayback),

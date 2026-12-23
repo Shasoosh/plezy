@@ -234,8 +234,8 @@ class AgentSettingsCommands {
       case 'hdr_sdr_conversion':
         if (!Platform.isAndroid || exo) return 'HDR-to-SDR conversion selection requires the Android mpv backend.';
       case 'disable_dolby_vision':
-        if (!(Platform.isAndroid && !exo) && !PlatformDetector.isAppleTV()) {
-          return 'Disabling Dolby Vision requires the Android mpv backend or Apple TV.';
+        if (!Platform.isAndroid && !PlatformDetector.isAppleTV()) {
+          return 'Disabling Dolby Vision requires Android or Apple TV.';
         }
       case 'tunneled_playback' || 'playback_buffer_tier' || 'subtitle_anchor_to_screen':
         if (!exo) return 'This setting requires the existing Android ExoPlayer backend.';

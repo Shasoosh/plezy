@@ -16,6 +16,7 @@ import androidx.media3.extractor.TrackOutput
 class DoviExtractorOutputWrapper(
   private val delegate: ExtractorOutput,
   private val dvMode: DvConversionMode,
+  private val stripAllCompatibleProfiles: Boolean,
   private val emitLog: ((String, String, String) -> Unit)?,
   private val onVideoTrackWrapped: (DoviConvertingTrackOutput) -> Unit
 ) : ExtractorOutput {
@@ -28,7 +29,7 @@ class DoviExtractorOutputWrapper(
   override fun track(id: Int, type: Int): TrackOutput {
     val original = delegate.track(id, type)
     if (type == C.TRACK_TYPE_VIDEO) {
-      return DoviConvertingTrackOutput(original, dvMode, emitLog).also {
+      return DoviConvertingTrackOutput(original, dvMode, stripAllCompatibleProfiles, emitLog).also {
         trackOutputs.add(it)
         onVideoTrackWrapped(it)
       }
@@ -48,6 +49,7 @@ class DoviExtractorOutputWrapper(
 class DoviExtractorWrapper(
   private val delegate: Extractor,
   private val dvMode: DvConversionMode = DvConversionMode.HEVC_STRIP,
+  private val stripAllCompatibleProfiles: Boolean = false,
   private val emitLog: ((String, String, String) -> Unit)? = null
 ) : Extractor {
 
@@ -58,7 +60,7 @@ class DoviExtractorWrapper(
   override fun sniff(input: ExtractorInput): Boolean = delegate.sniff(input)
 
   override fun init(output: ExtractorOutput) {
-    val wrapper = DoviExtractorOutputWrapper(output, dvMode, emitLog) { doviTrackOutput = it }
+    val wrapper = DoviExtractorOutputWrapper(output, dvMode, stripAllCompatibleProfiles, emitLog) { doviTrackOutput = it }
     outputWrapper = wrapper
     delegate.init(wrapper)
   }
