@@ -569,7 +569,7 @@ class ExoPlayerCore(private val activity: Activity) :
    * The user's "Disable Dolby Vision" setting. Wins over every other mode: the DV metadata is
    * stripped from each HEVC Dolby Vision stream that has a backward-compatible base layer, so it
    * plays as its HDR10/HLG/SDR layer. Set before [initialize] for the first file, or through
-   * [setDolbyVisionDisabled] afterwards.
+   * [updateDolbyVisionDisabled] afterwards.
    */
   @Volatile var dolbyVisionDisabled = false
 
@@ -3747,7 +3747,7 @@ class ExoPlayerCore(private val activity: Activity) :
   }
 
   /** Applies the "Disable Dolby Vision" setting, reloading the current media when it changes the output. */
-  fun setDolbyVisionDisabled(disabled: Boolean) {
+  fun updateDolbyVisionDisabled(disabled: Boolean) {
     if (dolbyVisionDisabled == disabled) return
     dolbyVisionDisabled = disabled
     dvMode = getConfiguredDvMode()

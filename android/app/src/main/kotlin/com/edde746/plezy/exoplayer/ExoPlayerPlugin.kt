@@ -1247,7 +1247,7 @@ class ExoPlayerPlugin :
       "force-seekable" -> playerCore?.setForceSeekable(value == "yes")
       // The "Disable Dolby Vision" setting. The value is also kept in
       // pendingMpvProperties below, which seeds a core created later and the mpv fallback.
-      "dolby-vision-output" -> playerCore?.setDolbyVisionDisabled(value == "no")
+      "dolby-vision-output" -> playerCore?.updateDolbyVisionDisabled(value == "no")
     }
 
     // Before fallback this is queue acceptance, not a completed MPV write.
