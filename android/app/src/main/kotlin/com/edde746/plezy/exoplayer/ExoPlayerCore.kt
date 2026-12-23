@@ -2616,15 +2616,10 @@ class ExoPlayerCore(private val activity: Activity) :
     val format = selectedVideoGroup.mediaTrackGroup.getFormat(0)
     val mimeType = format.sampleMimeType ?: return
 
-    // A stream whose Dolby Vision metadata is stripped reaches the player as plain HEVC, whose
-    // decoder advertises tunneling where the Dolby Vision one did not. Keep it off as it was before
-    // the strip: on devices tested, tunneled playback of the stripped stream never starts.
-    val dvStripped = dolbyVisionDisabled && activeDoviTrackOutput()?.conversionActive == true
-    val newDisabled = dvStripped || !videoCodecSupportsTunneledPlayback(mimeType)
+    val newDisabled = !videoCodecSupportsTunneledPlayback(mimeType)
     if (newDisabled != tunnelingDisabledForVideoCodec) {
       tunnelingDisabledForVideoCodec = newDisabled
-      val why = if (dvStripped) "Dolby Vision disabled, stream stripped to plain HEVC" else "no tunneling support"
-      emitLog("info", "tunneling", "Video codec ${format.codecs} ($mimeType): tunneling ${if (newDisabled) "DISABLED ($why)" else "enabled"}")
+      emitLog("info", "tunneling", "Video codec ${format.codecs} ($mimeType): tunneling ${if (newDisabled) "DISABLED (no tunneling support)" else "enabled"}")
     }
   }
 
