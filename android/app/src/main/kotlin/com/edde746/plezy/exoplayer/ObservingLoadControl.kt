@@ -37,7 +37,14 @@ import androidx.media3.exoplayer.upstream.Allocator
  * wrapper so a media3 upgrade that adds another such method fails a test rather than a device.
  */
 @OptIn(UnstableApi::class)
-class ObservingLoadControl(private val delegate: LoadControl) : LoadControl {
+class ObservingLoadControl(
+  private val delegate: LoadControl,
+  /**
+   * Memory the loader may use, while playback cannot yet start, past the delegate's byte target.
+   * Zero (the default) leaves the delegate's verdict alone. See [shouldContinueLoading].
+   */
+  private val startupCeilingBytes: Long = 0L
+) : LoadControl {
 
   /**
    * The delegate's most recent verdict, or null if it has not been asked since [reset].
@@ -62,7 +69,25 @@ class ObservingLoadControl(private val delegate: LoadControl) : LoadControl {
     return verdict
   }
 
-  override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean = delegate.shouldContinueLoading(parameters)
+  /**
+   * The delegate's verdict, except that a full byte target does not stop the loader while too
+   * little is buffered to start playback.
+   *
+   * The buffered duration is the *minimum* across the selected tracks, so a track whose first
+   * sample is far from the start (an audio track muxed with a long positive delay, for one) leaves
+   * it at zero until the loader reaches that sample. The video in between can fill the byte target
+   * first; with `prioritizeTimeOverSizeThresholds` off the delegate then stops loading for good,
+   * and the player waits on audio that is never read. Letting the loader carry on, up to
+   * [startupCeilingBytes], gets it there. Once more than the play-start threshold is buffered, the
+   * delegate decides again, so steady-state memory use is unchanged.
+   */
+  override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
+    if (delegate.shouldContinueLoading(parameters)) return true
+    if (startupCeilingBytes <= 0L) return false
+    if (parameters.bufferedDurationUs >= PLAYBACK_START_THRESHOLD_US) return false
+    val allocator = delegate.getAllocator(parameters.playerId)
+    return allocator.totalBytesAllocated < startupCeilingBytes
+  }
 
   override fun shouldContinuePreloading(
     playerId: PlayerId,
@@ -88,4 +113,9 @@ class ObservingLoadControl(private val delegate: LoadControl) : LoadControl {
   override fun getBackBufferDurationUs(playerId: PlayerId): Long = delegate.getBackBufferDurationUs(playerId)
 
   override fun retainBackBufferFromKeyframe(playerId: PlayerId): Boolean = delegate.retainBackBufferFromKeyframe(playerId)
+
+  private companion object {
+    /** Matches `DefaultLoadControl`'s first-buffer play-start threshold. */
+    const val PLAYBACK_START_THRESHOLD_US = LoadControlPolicy.BUFFER_FOR_PLAYBACK_MS * 1_000L
+  }
 }
