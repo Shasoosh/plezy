@@ -827,12 +827,7 @@ class ExoPlayerCore(private val activity: Activity) :
           LoadControlPolicy.BUFFER_FOR_PLAYBACK_MS,
           LoadControlPolicy.BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
         )
-      }.build().let {
-        // Lets the loader read past the byte target while nothing can play yet, so a track that
-        // starts late (a long audio delay) is still reached instead of stalling on a full buffer.
-        val startupCeiling = LoadControlPolicy.startupCeilingBytes(targetBufferBytes, largeHeapMB, availableMB)
-        ObservingLoadControl(it, startupCeiling).also { observing -> observingLoadControl = observing }
-      }
+      }.build().let { ObservingLoadControl(it).also { observing -> observingLoadControl = observing } }
       emitLog(
         "info",
         "init",

@@ -10,30 +10,6 @@ private const val MIB = 1024 * 1024
 class LoadControlPolicyTest {
 
   @Test
-  fun startupCeilingIsHalfTheTighterOfHeapAndFreeMemory() {
-    assertEquals(
-      200 * MIB.toLong(),
-      LoadControlPolicy.startupCeilingBytes(targetBufferBytes = 64 * MIB, largeHeapMB = 400, availableMB = 2000)
-    )
-    assertEquals(
-      150 * MIB.toLong(),
-      LoadControlPolicy.startupCeilingBytes(targetBufferBytes = 64 * MIB, largeHeapMB = 512, availableMB = 300)
-    )
-  }
-
-  @Test
-  fun startupCeilingIsCappedAndNeverBelowTheTarget() {
-    assertEquals(
-      320 * MIB.toLong(),
-      LoadControlPolicy.startupCeilingBytes(targetBufferBytes = 128 * MIB, largeHeapMB = 4096, availableMB = 8192)
-    )
-    assertEquals(
-      128 * MIB.toLong(),
-      LoadControlPolicy.startupCeilingBytes(targetBufferBytes = 128 * MIB, largeHeapMB = 128, availableMB = 128)
-    )
-  }
-
-  @Test
   fun neverExceedsMedia3sOwnTargetEvenWithHugeMemory() {
     assertEquals(
       LoadControlPolicy.MEDIA3_DEFAULT_TARGET_BYTES,

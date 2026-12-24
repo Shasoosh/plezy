@@ -140,21 +140,6 @@ internal object LoadControlPolicy {
     return maxOf(budget, MIN_TARGET_BYTES.toLong()).toInt()
   }
 
-  /** Hard cap on [startupCeilingBytes], however much memory the device reports. */
-  private const val MAX_STARTUP_CEILING_BYTES = 320L * MIB
-
-  /**
-   * How far past [targetBufferBytes] the loader may go while playback cannot start (see
-   * [ObservingLoadControl]). Half of the heap and half of the free memory, so a stream that needs
-   * it still leaves the rest of the process room; never below the target itself.
-   */
-  fun startupCeilingBytes(targetBufferBytes: Int, largeHeapMB: Int, availableMB: Int): Long {
-    var ceiling = MAX_STARTUP_CEILING_BYTES
-    if (largeHeapMB > 0) ceiling = minOf(ceiling, largeHeapMB.toLong() / 2 * MIB)
-    if (availableMB > 0) ceiling = minOf(ceiling, availableMB.toLong() / 2 * MIB)
-    return maxOf(ceiling, targetBufferBytes.toLong())
-  }
-
   /** Seconds of media a budget covers at [bitrateBps], for logs. Null when unknown. */
   fun readAheadSeconds(targetBufferBytes: Int, bitrateBps: Long): Double? {
     if (bitrateBps <= 0L) return null

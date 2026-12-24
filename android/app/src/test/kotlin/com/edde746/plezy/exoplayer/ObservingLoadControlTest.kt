@@ -59,46 +59,6 @@ class ObservingLoadControlTest {
   }
 
   @Test
-  fun aFullByteTargetDoesNotStopTheLoaderWhileNothingCanPlayYet() {
-    val delegate = FakeLoadControl().apply { continueLoading = false }
-    val observing = ObservingLoadControl(delegate, startupCeilingBytes = 64L * 1024 * 1024)
-
-    // Nothing buffered: a late-starting track (long audio delay) is still unread.
-    assertTrue(observing.shouldContinueLoading(delegate.parametersWithBuffered(0L)))
-    // Past the play-start threshold the delegate decides again.
-    assertEquals(false, observing.shouldContinueLoading(delegate.parametersWithBuffered(1_000_000L)))
-  }
-
-  @Test
-  fun theStartupAllowanceIsOffUnlessACeilingIsGiven() {
-    val delegate = FakeLoadControl().apply { continueLoading = false }
-    val observing = ObservingLoadControl(delegate)
-
-    assertEquals(false, observing.shouldContinueLoading(delegate.parametersWithBuffered(0L)))
-  }
-
-  @Test
-  fun theStartupAllowanceStopsAtTheCeiling() {
-    val delegate = FakeLoadControl().apply { continueLoading = false }
-    val observing = ObservingLoadControl(delegate, startupCeilingBytes = 64L * 1024)
-    val allocator = delegate.getAllocator(androidx.media3.exoplayer.analytics.PlayerId.UNSET)
-    val parameters = delegate.parametersWithBuffered(0L)
-
-    assertTrue(observing.shouldContinueLoading(parameters))
-    // One 64 KiB segment reaches the ceiling.
-    allocator.allocate()
-    assertEquals(false, observing.shouldContinueLoading(parameters))
-  }
-
-  @Test
-  fun anAgreeingDelegateIsNeverOverruled() {
-    val delegate = FakeLoadControl().apply { continueLoading = true }
-    val observing = ObservingLoadControl(delegate, startupCeilingBytes = 0L)
-
-    assertTrue(observing.shouldContinueLoading(delegate.parametersWithBuffered(5_000_000L)))
-  }
-
-  @Test
   fun otherCallsReachTheDelegate() {
     val delegate = loadControl()
     val observing = ObservingLoadControl(delegate)
@@ -118,15 +78,15 @@ class ObservingLoadControlTest {
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 private class FakeLoadControl : LoadControl {
   var startPlayback = false
-  var continueLoading = true
 
-  fun parametersWithBuffered(bufferedDurationUs: Long): LoadControl.Parameters = LoadControl.Parameters(
+  val lastParameters: LoadControl.Parameters = LoadControl.Parameters(
     androidx.media3.exoplayer.analytics.PlayerId.UNSET,
     androidx.media3.common.Timeline.EMPTY,
     LoadControl.EMPTY_MEDIA_PERIOD_ID,
     /* playbackPositionUs= */
     0L,
-    bufferedDurationUs,
+    /* bufferedDurationUs= */
+    0L,
     /* playbackSpeed= */
     1f,
     /* playWhenReady= */
@@ -139,11 +99,9 @@ private class FakeLoadControl : LoadControl {
     androidx.media3.common.C.TIME_UNSET
   )
 
-  val lastParameters: LoadControl.Parameters = parametersWithBuffered(0L)
-
   override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean = startPlayback
 
-  override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean = continueLoading
+  override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean = true
 
   override fun onPrepared(playerId: androidx.media3.exoplayer.analytics.PlayerId) = Unit
 
@@ -157,12 +115,9 @@ private class FakeLoadControl : LoadControl {
 
   override fun onReleased(playerId: androidx.media3.exoplayer.analytics.PlayerId) = Unit
 
-  // One allocator for the fake's lifetime, so a test can allocate against what the wrapper reads.
-  private val allocator = androidx.media3.exoplayer.upstream.DefaultAllocator(true, 64 * 1024)
-
   override fun getAllocator(
     playerId: androidx.media3.exoplayer.analytics.PlayerId
-  ): androidx.media3.exoplayer.upstream.Allocator = allocator
+  ): androidx.media3.exoplayer.upstream.Allocator = androidx.media3.exoplayer.upstream.DefaultAllocator(true, 64 * 1024)
 
   override fun getBackBufferDurationUs(playerId: androidx.media3.exoplayer.analytics.PlayerId): Long = 0L
 
