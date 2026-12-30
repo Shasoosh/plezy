@@ -76,6 +76,7 @@ class PlaybackSettingsScreen extends StatelessWidget {
                 _hardwareDecodingTile(),
                 if (exoActive) _playbackBufferTile(),
                 if (exoActive) _tunneledPlaybackTile(),
+                if (Platform.isAndroid && PlatformDetector.isTV()) _tvSyncCorrectionTile(),
                 if (PlatformDetector.supportsPictureInPicture()) _autoPipTile(),
               ],
             ),
@@ -604,6 +605,13 @@ class PlaybackSettingsScreen extends StatelessWidget {
     icon: Symbols.tv_options_input_settings_rounded,
     title: t.settings.tunneledPlayback,
     subtitle: t.settings.tunneledPlaybackDescription,
+  );
+
+  Widget _tvSyncCorrectionTile() => SettingSwitchTile(
+    pref: SettingsService.tvSyncCorrection,
+    icon: Symbols.sync_rounded,
+    title: t.settings.tvSyncCorrection,
+    subtitle: t.settings.tvSyncCorrectionDescription,
   );
 
   Widget _disableDolbyVisionTile() => SettingSwitchTile(

@@ -110,11 +110,10 @@ class _SyncOffsetControlState extends State<SyncOffsetControl> {
     unawaited(() async {
       try {
         final committed = await coordinator.commitIfLatest(propertyName, writeToken, () async {
-          // Convert milliseconds to seconds for mpv. Keep the native write and
+          // Keep the native write and
           // persistence on the same per-player/property queue so an older
           // native write can never complete after a newer one.
-          final offsetSeconds = offsetMs / 1000.0;
-          await targetPlayer.setProperty(propertyName, offsetSeconds.toString());
+          await PlayerSyncOffsets.of(targetPlayer).write(propertyName, offsetMs.round());
           PlayerSyncOffsets.of(targetPlayer).recordApplied(propertyName, offsetMs.round());
           await persistOffset(offsetMs.round());
           if (mounted &&

@@ -258,6 +258,9 @@ extension _VideoPlayerPlaybackServiceMethods on VideoPlayerScreenState {
         _lastLogError = null;
         _fatalHttpStatuses.clear();
         _resetLiveLadderOnPlaybackRestart();
+        if (Platform.isAndroid) {
+          unawaited(_tvSyncCorrector.apply(currentPlayer, isCurrent: () => mounted && player == currentPlayer));
+        }
         await _markFirstFrameReady(currentPlayer, settingsService);
       }),
     );

@@ -27,6 +27,8 @@ final class PlayerSyncOffsets extends ChangeNotifier {
   final Player _player;
   int _audioMs = 0;
   int _subtitleMs = 0;
+  int _audioCorrectionMs = 0;
+  int _subtitleCorrectionMs = 0;
 
   int get audioMs => _audioMs;
   int get subtitleMs => _subtitleMs;
@@ -45,8 +47,29 @@ final class PlayerSyncOffsets extends ChangeNotifier {
   Future<void> _apply(String property, int offsetMs) async {
     final applied = property == audioProperty ? _audioMs : _subtitleMs;
     if (offsetMs == applied) return;
-    await _player.setProperty(property, (offsetMs / 1000.0).toString());
+    await write(property, offsetMs);
     recordApplied(property, offsetMs);
+  }
+
+  /// Write the viewer's [offsetMs] to the player, plus the device correction.
+  /// Every `audio-delay`/`sub-delay` write goes through here, so the two never
+  /// overwrite each other.
+  Future<void> write(String property, int offsetMs) {
+    final correctionMs = property == audioProperty ? _audioCorrectionMs : _subtitleCorrectionMs;
+    return _player.setProperty(property, ((offsetMs + correctionMs) / 1000.0).toString());
+  }
+
+  /// Change the device correction (see `TvSyncCorrector`). It is added to the
+  /// viewer's offsets and never shown or saved as one of them.
+  Future<void> setCorrection({required int audioMs, required int subtitleMs}) async {
+    if (audioMs != _audioCorrectionMs) {
+      _audioCorrectionMs = audioMs;
+      await write(audioProperty, _audioMs);
+    }
+    if (subtitleMs != _subtitleCorrectionMs) {
+      _subtitleCorrectionMs = subtitleMs;
+      await write(subtitleProperty, _subtitleMs);
+    }
   }
 
   /// Record an offset the caller has already written to the player.

@@ -442,6 +442,8 @@
     "dvConversionNativeDescription": "Force native DV7 and suppress DV conversion retry",
     "dvConversionDv81Description": "Force inline RPU conversion to Dolby Vision profile 8.1",
     "dvConversionHevcStripDescription": "Strip Dolby Vision RPU/EL layers and present plain HEVC",
+    "tvSyncCorrection": "TV sync correction (TCL C7K)",
+    "tvSyncCorrectionDescription": "Automatically offset audio and subtitles to match the video's format",
     "disableDolbyVision": "Disable Dolby Vision",
     "disableDolbyVisionDescription": "Play the file's HDR10 or HLG layer instead of Dolby Vision, when it has one",
     "hdrSdrConversion": "HDR to SDR Conversion",

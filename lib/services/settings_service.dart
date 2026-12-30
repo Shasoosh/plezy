@@ -755,6 +755,9 @@ class SettingsService extends BaseSharedPreferencesService {
   /// Apple TV only; Profile 5 has no base layer and stays Dolby Vision on
   /// Android.
   static const disableDolbyVision = BoolPref('disable_dolby_vision');
+
+  /// Per-format audio/subtitle offsets for a TCL C7K (see `tv_sync_correction.dart`).
+  static const tvSyncCorrection = BoolPref('tv_sync_correction');
   static const hdrSdrConversion = EnumPref<HdrSdrConversion>(
     'hdr_sdr_conversion',
     values: HdrSdrConversion.values,
@@ -1522,6 +1525,7 @@ class SettingsService extends BaseSharedPreferencesService {
     tunneledPlayback,
     dvConversionMode,
     disableDolbyVision,
+    tvSyncCorrection,
     hdrSdrConversion,
     musicVolume,
     resumeMusicOnLaunch,

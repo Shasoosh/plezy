@@ -70,6 +70,7 @@ import '../services/offline_watch_sync_service.dart';
 import '../services/display_mode_service.dart';
 import '../services/media_control_router.dart';
 import '../services/player_sync_offsets.dart';
+import '../services/tv_sync_correction.dart';
 import '../services/preferred_audio_device.dart';
 import '../services/scoped_player_prefs.dart';
 import '../services/settings_service.dart';
@@ -2310,6 +2311,9 @@ class VideoPlayerScreenState extends State<VideoPlayerScreen>
   /// Android display frame-rate matching state (retry counter, applied
   /// latch, MediaSession pause-suppression window) — see [FrameRateMatcher].
   final FrameRateMatcher _frameRate = FrameRateMatcher();
+
+  /// Per-format audio/subtitle offsets for TVs that need them (opt-in).
+  final TvSyncCorrector _tvSyncCorrector = TvSyncCorrector();
 
   Future<void> _pauseAndHidePlayerForRouteExit(Player currentPlayer) async {
     // Dispatch both against the captured owner before yielding. A late pause

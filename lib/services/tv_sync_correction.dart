@@ -1,0 +1,107 @@
+/// Automatic audio/subtitle offsets for a TV that shifts sound or picture by a
+/// fixed amount depending on the video format.
+///
+/// The values were measured on a TCL C7K 98" (firmware V8-0012T01-LF1V643)
+/// with tunneled playback off, using flash/beep/subtitle test files. Other
+/// TVs, including the C7L on the same firmware, do not need them, so the
+/// correction is opt-in.
+library;
+
+import '../mpv/mpv.dart';
+import '../utils/app_logger.dart';
+import 'player_sync_offsets.dart';
+import 'settings_service.dart';
+
+/// Milliseconds to add to the player's `audio-delay` and `sub-delay`.
+typedef TvSyncCorrection = ({int audioMs, int subtitleMs});
+
+const TvSyncCorrection noTvSyncCorrection = (audioMs: 0, subtitleMs: 0);
+
+/// The correction for one video format. A negative audio value plays the sound
+/// earlier; a positive subtitle value shows subtitles later.
+TvSyncCorrection tvSyncCorrectionFor({required int width, required double fps, required bool hdr}) {
+  // 47.952 fps and up: only the subtitles run slightly early.
+  if (fps >= 31) return (audioMs: 0, subtitleMs: 100);
+
+  // Above 1920 wide (4K): subtitles are early, by less at higher rates in SDR.
+  if (width > 1920) {
+    if (hdr || (fps >= 24.5 && fps < 27)) return (audioMs: 0, subtitleMs: 250);
+    return (audioMs: 0, subtitleMs: fps < 24.5 ? 300 : 200);
+  }
+
+  // 1080p and below: HDR has early subtitles, SDR has late sound.
+  return hdr ? (audioMs: 0, subtitleMs: 400) : (audioMs: -400, subtitleMs: 0);
+}
+
+/// The correction for what [Player.getStats] reports, or null while the size
+/// or frame rate is still unknown.
+///
+/// ExoPlayer and mpv report the format under different keys. A session that is
+/// actually tunneled needs no correction, and writing an audio delay would
+/// turn tunneling off.
+TvSyncCorrection? tvSyncCorrectionFromStats(Map<String, dynamic> stats) {
+  if (stats['tunnelingStatus'] == 'Active') return noTvSyncCorrection;
+
+  double? number(Object? raw) {
+    final value = raw is num ? raw.toDouble() : double.tryParse(raw?.toString() ?? '');
+    return value != null && value > 0 ? value : null;
+  }
+
+  final width = number(stats['video-params/w'] ?? stats['videoWidth']);
+  final fps = number(stats['container-fps'] ?? stats['videoFps']);
+  if (width == null || fps == null) return null;
+
+  // Android's MediaFormat transfer constants: 6 is ST 2084 (PQ), 7 is HLG.
+  final transfer = number(stats['colorTransfer'])?.toInt();
+  final gamma = stats['video-params/gamma'];
+  final hdr =
+      transfer == 6 ||
+      transfer == 7 ||
+      gamma == 'pq' ||
+      gamma == 'hlg' ||
+      stats['videoMimeType'] == 'video/dolby-vision';
+
+  return tvSyncCorrectionFor(width: width.toInt(), fps: fps, hdr: hdr);
+}
+
+/// Reads the playing format from a player and applies its correction on top of
+/// the viewer's own sync offsets.
+final class TvSyncCorrector {
+  TvSyncCorrector({this.retryDelay = const Duration(milliseconds: 250), this.attempts = 20});
+
+  /// ExoPlayer measures the frame rate from the first rendered frames of a
+  /// file that does not declare one, so the first reads may come up empty.
+  final Duration retryDelay;
+  final int attempts;
+
+  int _generation = 0;
+
+  /// Call whenever playback (re)starts. A newer call supersedes this one, and
+  /// [isCurrent] turns false once the player is gone.
+  Future<void> apply(Player player, {required bool Function() isCurrent}) async {
+    final generation = ++_generation;
+    bool superseded() => generation != _generation || !isCurrent();
+
+    final offsets = PlayerSyncOffsets.of(player);
+    try {
+      if (!SettingsService.instance.read(SettingsService.tvSyncCorrection)) {
+        await offsets.setCorrection(audioMs: 0, subtitleMs: 0);
+        return;
+      }
+
+      TvSyncCorrection? correction;
+      for (var attempt = 0; attempt < attempts && correction == null; attempt++) {
+        if (attempt > 0) await Future<void>.delayed(retryDelay);
+        if (superseded()) return;
+        correction = tvSyncCorrectionFromStats(await player.getStats());
+        if (superseded()) return;
+      }
+      if (correction == null) appLogger.d('TV sync correction: video format unknown, none applied');
+
+      final resolved = correction ?? noTvSyncCorrection;
+      await offsets.setCorrection(audioMs: resolved.audioMs, subtitleMs: resolved.subtitleMs);
+    } catch (e, stackTrace) {
+      appLogger.w('TV sync correction failed', error: e, stackTrace: stackTrace);
+    }
+  }
+}
