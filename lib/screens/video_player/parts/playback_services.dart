@@ -265,6 +265,25 @@ extension _VideoPlayerPlaybackServiceMethods on VideoPlayerScreenState {
       }),
     );
 
+    if (Platform.isAndroid) {
+      // The C7L profile depends on the audio codec, which a track switch changes.
+      String? audioTrackId = currentPlayer.state.track.audio?.id;
+      _playerStreamSubscriptions.add(
+        currentPlayer.streams.track.listen((selection) {
+          final id = selection.audio?.id;
+          if (id == audioTrackId) return;
+          audioTrackId = id;
+          unawaited(
+            _tvSyncCorrector.apply(
+              currentPlayer,
+              isCurrent: () => mounted && player == currentPlayer,
+              settle: const Duration(seconds: 1),
+            ),
+          );
+        }),
+      );
+    }
+
     _playerStreamSubscriptions.add(
       currentPlayer.streams.position.listen((position) {
         final activePlayer = player;

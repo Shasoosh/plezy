@@ -233,7 +233,7 @@ class AgentSettingsCommands {
         if (!Platform.isLinux) return 'HDR tone mapping selection requires the Linux native video plane.';
       case 'hdr_sdr_conversion':
         if (!Platform.isAndroid || exo) return 'HDR-to-SDR conversion selection requires the Android mpv backend.';
-      case 'tv_sync_correction':
+      case 'tv_sync_profile':
         if (!Platform.isAndroid) return 'TV sync correction requires Android.';
       case 'disable_dolby_vision':
         if (!Platform.isAndroid && !PlatformDetector.isAppleTV()) {
@@ -335,7 +335,7 @@ class AgentSettingsCommands {
     'tunneled_playback',
     'dv_conversion_mode',
     'disable_dolby_vision',
-    'tv_sync_correction',
+    'tv_sync_profile',
     'hdr_sdr_conversion',
     'default_quality_preset',
     'cellular_quality_preset',

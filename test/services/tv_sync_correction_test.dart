@@ -8,7 +8,71 @@ import '../test_helpers/prefs.dart';
 
 void main() {
   TvSyncCorrection of(int width, double fps, {bool hdr = false}) =>
-      tvSyncCorrectionFor(width: width, fps: fps, hdr: hdr);
+      tvSyncCorrectionFor(profile: TvSyncProfile.c7k, width: width, fps: fps, hdr: hdr);
+
+  TvSyncCorrection? read(Map<String, dynamic> stats) => tvSyncCorrectionFromStats(stats, profile: TvSyncProfile.c7k);
+
+  int c7l(int width, double fps, {bool hdr = false, String codec = 'aac'}) {
+    final correction = tvSyncCorrectionFor(
+      profile: TvSyncProfile.c7l,
+      width: width,
+      fps: fps,
+      hdr: hdr,
+      audioCodec: codec,
+    );
+    expect(correction.audioMs, 0, reason: 'the C7L keeps sound in step');
+    return correction.subtitleMs;
+  }
+
+  test('C7L subtitles follow frame rate and size', () {
+    expect(c7l(1920, 23.976), 300);
+    expect(c7l(1280, 23.976), 300);
+    expect(c7l(1920, 23.976, hdr: true), 300);
+    expect(c7l(1920, 25, codec: 'flac'), 300);
+    expect(c7l(3840, 23.976), 300);
+    expect(c7l(3840, 25), 250);
+    expect(c7l(3840, 23.976, hdr: true), 250);
+    expect(c7l(1920, 29.97), 200);
+    expect(c7l(3840, 29.97), 100);
+    expect(c7l(1920, 50), 100);
+    expect(c7l(3840, 59.94), 50);
+  });
+
+  test('C7L Dolby and DTS audio need little or nothing', () {
+    for (final codec in ['ac3', 'eac3', 'audio/ac3', 'audio/eac3-joc']) {
+      expect(c7l(1920, 25, codec: codec), 50, reason: codec);
+      expect(c7l(3840, 23.976, hdr: true, codec: codec), 50, reason: codec);
+    }
+    for (final codec in ['dts', 'audio/vnd.dts', 'audio/vnd.dts.hd']) {
+      expect(c7l(1920, 25, codec: codec), 0, reason: codec);
+    }
+  });
+
+  test('the C7L profile waits for the audio codec, then does without it', () {
+    const stats = {'videoWidth': 1920, 'videoFps': 25.0};
+    expect(tvSyncCorrectionFromStats(stats, profile: TvSyncProfile.c7l), isNull);
+    expect(tvSyncCorrectionFromStats(stats, profile: TvSyncProfile.c7l, requireAudio: false), (
+      audioMs: 0,
+      subtitleMs: 300,
+    ));
+    expect(tvSyncCorrectionFromStats({...stats, 'audioMimeType': 'audio/ac3'}, profile: TvSyncProfile.c7l), (
+      audioMs: 0,
+      subtitleMs: 50,
+    ));
+  });
+
+  test('the earlier on/off setting carries over as the C7K profile', () async {
+    resetSharedPreferencesForTest();
+    SettingsService.resetForTesting();
+    final settings = await SettingsService.getInstance();
+    expect(settings.read(SettingsService.tvSyncProfile), TvSyncProfile.off);
+
+    await settings.write(SettingsService.legacyTvSyncCorrection, true);
+    expect(settings.read(SettingsService.tvSyncProfile), TvSyncProfile.c7k);
+
+    await settings.write(SettingsService.tvSyncProfile, TvSyncProfile.off);
+    expect(settings.read(SettingsService.tvSyncProfile), TvSyncProfile.off);
+  });
 
   test('each measured format gets its own offsets', () {
     expect(of(1920, 23.976), (audioMs: -400, subtitleMs: 0));
@@ -24,27 +88,18 @@ void main() {
   });
 
   test('reads both backends\' stats', () {
-    expect(tvSyncCorrectionFromStats({'videoWidth': 1920, 'videoFps': 25.0, 'colorTransfer': 3}), (
-      audioMs: -400,
-      subtitleMs: 0,
-    ));
-    expect(tvSyncCorrectionFromStats({'videoWidth': 1920, 'videoFps': 23.976, 'colorTransfer': 6}), (
+    expect(read({'videoWidth': 1920, 'videoFps': 25.0, 'colorTransfer': 3}), (audioMs: -400, subtitleMs: 0));
+    expect(read({'videoWidth': 1920, 'videoFps': 23.976, 'colorTransfer': 6}), (audioMs: 0, subtitleMs: 400));
+    expect(read({'video-params/w': '3840', 'container-fps': '23.976', 'video-params/gamma': 'pq'}), (
       audioMs: 0,
-      subtitleMs: 400,
+      subtitleMs: 250,
     ));
-    expect(
-      tvSyncCorrectionFromStats({'video-params/w': '3840', 'container-fps': '23.976', 'video-params/gamma': 'pq'}),
-      (audioMs: 0, subtitleMs: 250),
-    );
   });
 
   test('an unknown format is not guessed, and a tunneled session is left alone', () {
-    expect(tvSyncCorrectionFromStats({}), isNull);
-    expect(tvSyncCorrectionFromStats({'videoWidth': 1920}), isNull);
-    expect(
-      tvSyncCorrectionFromStats({'videoWidth': 1920, 'videoFps': 25.0, 'tunnelingStatus': 'Active'}),
-      noTvSyncCorrection,
-    );
+    expect(read({}), isNull);
+    expect(read({'videoWidth': 1920}), isNull);
+    expect(read({'videoWidth': 1920, 'videoFps': 25.0, 'tunnelingStatus': 'Active'}), noTvSyncCorrection);
   });
 
   group('corrector', () {
@@ -55,7 +110,7 @@ void main() {
       resetSharedPreferencesForTest();
       SettingsService.resetForTesting();
       final settings = await SettingsService.getInstance();
-      await settings.write(SettingsService.tvSyncCorrection, true);
+      await settings.write(SettingsService.tvSyncProfile, TvSyncProfile.c7k);
       player = _FakePlayer();
       corrector = TvSyncCorrector(retryDelay: Duration.zero, attempts: 3);
     });
@@ -85,7 +140,7 @@ void main() {
       await corrector.apply(player, isCurrent: () => true);
       expect(player.writes, hasLength(1));
 
-      await SettingsService.instance.write(SettingsService.tvSyncCorrection, false);
+      await SettingsService.instance.write(SettingsService.tvSyncProfile, TvSyncProfile.off);
       await corrector.apply(player, isCurrent: () => true);
       expect(player.writes.last, ('audio-delay', '0.0'));
     });

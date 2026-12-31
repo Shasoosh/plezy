@@ -18,6 +18,7 @@ import '../models/player_setting_scope.dart';
 import '../models/external_player_models.dart';
 import '../utils/language_codes.dart';
 import 'base_shared_preferences_service.dart';
+import 'tv_sync_correction.dart' show TvSyncProfile;
 import 'sensitive_prefs.dart';
 import 'device_performance.dart';
 import 'shortcut_action.dart';
@@ -756,8 +757,19 @@ class SettingsService extends BaseSharedPreferencesService {
   /// Android.
   static const disableDolbyVision = BoolPref('disable_dolby_vision');
 
-  /// Per-format audio/subtitle offsets for a TCL C7K (see `tv_sync_correction.dart`).
-  static const tvSyncCorrection = BoolPref('tv_sync_correction');
+  /// The on/off switch that shipped before there was more than one TV profile.
+  /// Read only to carry a C7K viewer over to [tvSyncProfile].
+  static const legacyTvSyncCorrection = BoolPref('tv_sync_correction');
+
+  /// Per-format audio/subtitle offsets for one TV model (see `tv_sync_correction.dart`).
+  static const tvSyncProfile = EnumPref<TvSyncProfile>(
+    'tv_sync_profile',
+    values: TvSyncProfile.values,
+    defaultValueProvider: _defaultTvSyncProfile,
+  );
+
+  static TvSyncProfile _defaultTvSyncProfile() =>
+      instance.read(legacyTvSyncCorrection) ? TvSyncProfile.c7k : TvSyncProfile.off;
   static const hdrSdrConversion = EnumPref<HdrSdrConversion>(
     'hdr_sdr_conversion',
     values: HdrSdrConversion.values,
@@ -1525,7 +1537,7 @@ class SettingsService extends BaseSharedPreferencesService {
     tunneledPlayback,
     dvConversionMode,
     disableDolbyVision,
-    tvSyncCorrection,
+    tvSyncProfile,
     hdrSdrConversion,
     musicVolume,
     resumeMusicOnLaunch,

@@ -11,6 +11,7 @@ import '../../models/player_setting_scope.dart';
 import '../../utils/audio_channel_limit_labels.dart';
 import '../../utils/quality_preset_labels.dart';
 import '../../services/settings_service.dart';
+import '../../services/tv_sync_correction.dart';
 import '../../services/video_decode_capabilities.dart';
 import '../../utils/codec_utils.dart';
 import '../../utils/platform_detector.dart';
@@ -607,12 +608,19 @@ class PlaybackSettingsScreen extends StatelessWidget {
     subtitle: t.settings.tunneledPlaybackDescription,
   );
 
-  Widget _tvSyncCorrectionTile() => SettingSwitchTile(
-    pref: SettingsService.tvSyncCorrection,
+  Widget _tvSyncCorrectionTile() => SettingSelectionTile<TvSyncProfile>(
+    pref: SettingsService.tvSyncProfile,
     icon: Symbols.sync_rounded,
     title: t.settings.tvSyncCorrection,
-    subtitle: t.settings.tvSyncCorrectionDescription,
+    subtitleBuilder: (profile) => '${_tvSyncProfileLabel(profile)} · ${t.settings.tvSyncCorrectionDescription}',
+    options: TvSyncProfile.values.map((p) => DialogOption(value: p, title: _tvSyncProfileLabel(p))).toList(),
   );
+
+  String _tvSyncProfileLabel(TvSyncProfile profile) => switch (profile) {
+    TvSyncProfile.off => t.settings.tvSyncProfileOff,
+    TvSyncProfile.c7k => 'TCL C7K',
+    TvSyncProfile.c7l => 'TCL C7L',
+  };
 
   Widget _disableDolbyVisionTile() => SettingSwitchTile(
     pref: SettingsService.disableDolbyVision,
