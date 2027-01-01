@@ -28,10 +28,16 @@ TvSyncCorrection tvSyncCorrectionFor({
   required double fps,
   required bool hdr,
   String? audioCodec,
+  bool mpv = false,
 }) => switch (profile) {
   TvSyncProfile.off => noTvSyncCorrection,
   TvSyncProfile.c7k => _c7k(width: width, fps: fps, hdr: hdr),
-  TvSyncProfile.c7l => (audioMs: 0, subtitleMs: _c7lSubtitleMs(width, fps, hdr, audioCodec?.toLowerCase() ?? '')),
+  TvSyncProfile.c7l => (
+    audioMs: 0,
+    subtitleMs: mpv
+        ? _c7lMpvSubtitleMs(width, fps, audioCodec?.toLowerCase() ?? '')
+        : _c7lExoSubtitleMs(width, fps, hdr, audioCodec?.toLowerCase() ?? ''),
+  ),
 };
 
 /// The C7K shifts by video format alone.
@@ -49,9 +55,10 @@ TvSyncCorrection _c7k({required int width, required double fps, required bool hd
   return hdr ? (audioMs: 0, subtitleMs: 400) : (audioMs: -400, subtitleMs: 0);
 }
 
-/// The C7L keeps sound in step; only its subtitles are early, by an amount that
-/// also depends on the audio codec.
-int _c7lSubtitleMs(int width, double fps, bool hdr, String codec) {
+/// The C7L keeps sound in step; only its subtitles are early. The two players
+/// measure differently: under ExoPlayer the amount also depends heavily on the
+/// audio codec.
+int _c7lExoSubtitleMs(int width, double fps, bool hdr, String codec) {
   // Dolby Digital (Plus): nearly in step at every size measured.
   if (codec.contains('ac3') || codec.contains('ac-3') || codec.contains('ec-3')) return 50;
   if (codec.contains('dts') || codec == 'dca') return 0;
@@ -60,6 +67,15 @@ int _c7lSubtitleMs(int width, double fps, bool hdr, String codec) {
   if (fps >= 31) return uhd ? 50 : 100;
   if (fps >= 27) return uhd ? 100 : 200;
   return uhd && (hdr || fps >= 24.5) ? 250 : 300;
+}
+
+/// Under mpv, Dolby is as early as everything else and DTS a little more so.
+int _c7lMpvSubtitleMs(int width, double fps, String codec) {
+  final uhd = width > 1920;
+  if (fps >= 31) return uhd ? 100 : 125;
+  if (codec.contains('dts') || codec == 'dca') return 350;
+  if (fps >= 27) return 200;
+  return uhd && fps >= 24.5 ? 250 : 300;
 }
 
 /// The correction for what [Player.getStats] reports, or null while the size,
@@ -98,7 +114,15 @@ TvSyncCorrection? tvSyncCorrectionFromStats(
   final audioCodec = (stats['audio-codec-name'] ?? stats['audioMimeType'])?.toString();
   if (profile == TvSyncProfile.c7l && requireAudio && (audioCodec == null || audioCodec.isEmpty)) return null;
 
-  return tvSyncCorrectionFor(profile: profile, width: width.toInt(), fps: fps, hdr: hdr, audioCodec: audioCodec);
+  return tvSyncCorrectionFor(
+    profile: profile,
+    width: width.toInt(),
+    fps: fps,
+    hdr: hdr,
+    audioCodec: audioCodec,
+    // Only mpv reports its own property names, including as ExoPlayer's fallback.
+    mpv: stats.containsKey('video-params/w'),
+  );
 }
 
 /// Reads the playing format from a player and applies its correction on top of

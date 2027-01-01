@@ -48,6 +48,24 @@ void main() {
     }
   });
 
+  test('C7L under mpv has its own values', () {
+    int mpv(String width, String fps, String codec) => tvSyncCorrectionFromStats({
+      'video-params/w': width,
+      'container-fps': fps,
+      'audio-codec-name': codec,
+    }, profile: TvSyncProfile.c7l)!.subtitleMs;
+
+    for (final codec in ['aac', 'flac', 'ac3', 'eac3']) {
+      expect(mpv('1920', '25', codec), 300, reason: codec);
+    }
+    expect(mpv('1920', '25', 'dts'), 350);
+    expect(mpv('3840', '23.976', 'aac'), 300);
+    expect(mpv('3840', '25', 'aac'), 250);
+    expect(mpv('3840', '29.97', 'aac'), 200);
+    expect(mpv('1920', '50', 'eac3'), 125);
+    expect(mpv('3840', '59.94', 'aac'), 100);
+  });
+
   test('the C7L profile waits for the audio codec, then does without it', () {
     const stats = {'videoWidth': 1920, 'videoFps': 25.0};
     expect(tvSyncCorrectionFromStats(stats, profile: TvSyncProfile.c7l), isNull);
