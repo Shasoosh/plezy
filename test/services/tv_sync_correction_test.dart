@@ -8,9 +8,10 @@ import '../test_helpers/prefs.dart';
 
 void main() {
   TvSyncCorrection of(int width, double fps, {bool hdr = false}) =>
-      tvSyncCorrectionFor(profile: TvSyncProfile.c7k, width: width, fps: fps, hdr: hdr);
+      tvSyncCorrectionFor(profile: TvSyncProfile.c7kLateAudio, width: width, fps: fps, hdr: hdr);
 
-  TvSyncCorrection? read(Map<String, dynamic> stats) => tvSyncCorrectionFromStats(stats, profile: TvSyncProfile.c7k);
+  TvSyncCorrection? read(Map<String, dynamic> stats) =>
+      tvSyncCorrectionFromStats(stats, profile: TvSyncProfile.c7kLateAudio);
 
   int c7l(int width, double fps, {bool hdr = false, String codec = 'aac'}) {
     final correction = tvSyncCorrectionFor(
@@ -120,6 +121,105 @@ void main() {
     expect(read({'videoWidth': 1920, 'videoFps': 25.0, 'tunnelingStatus': 'Active'}), noTvSyncCorrection);
   });
 
+  // Every reading, in ms early, for test files S07E01 to S07E21.
+  const files = [
+    (1920, 23.976, false, 'aac'),
+    (3840, 23.976, false, 'aac'),
+    (1920, 23.976, true, 'aac'),
+    (1920, 47.952, false, 'aac'),
+    (1920, 25.0, false, 'aac'),
+    (1920, 50.0, false, 'aac'),
+    (1920, 29.97, false, 'aac'),
+    (1920, 59.94, false, 'aac'),
+    (3840, 23.976, true, 'aac'),
+    (3840, 25.0, false, 'aac'),
+    (3840, 29.97, false, 'aac'),
+    (3840, 59.94, false, 'aac'),
+    (3840, 59.94, true, 'aac'),
+    (1280, 23.976, false, 'aac'),
+    (1920, 25.0, false, 'ac3'),
+    (1920, 25.0, false, 'eac3'),
+    (1920, 23.976, false, 'ac3'),
+    (1920, 25.0, false, 'dts'),
+    (1920, 25.0, false, 'flac'),
+    (3840, 25.0, false, 'ac3'),
+    (3840, 23.976, true, 'eac3'),
+  ];
+  final readings = <String, (TvSyncProfile, bool, bool, List<int>)>{
+    'C7K mpv': (
+      TvSyncProfile.c7k,
+      true,
+      false,
+      [
+        400, 350, 300, 100, 350, 150, 250, 120, 300, 250, 200, 100, 100, 300, 300, 350, 350, 350, 350, 300, 300, //
+      ],
+    ),
+    'C7K ExoPlayer': (
+      TvSyncProfile.c7k,
+      false,
+      false,
+      [
+        250, 300, 350, 100, 250, 100, 150, 70, 250, 300, 100, 50, 50, 250, 350, 350, 350, 300, 250, 250, 300, //
+      ],
+    ),
+    'C7K ExoPlayer tunneled': (
+      TvSyncProfile.c7k,
+      false,
+      true,
+      [
+        300, 300, 300, 100, 300, 100, 150, 70, 250, 200, 100, 50, 50, 250, 50, 50, 150, 50, 350, 100, 150, //
+      ],
+    ),
+    'C7L mpv': (
+      TvSyncProfile.c7l,
+      true,
+      false,
+      [
+        300, 350, 350, 125, 300, 160, 200, 120, 300, 250, 200, 100, 100, 300, 300, 300, 300, 400, 300, 300, 300, //
+      ],
+    ),
+    'C7L ExoPlayer': (
+      TvSyncProfile.c7l,
+      false,
+      false,
+      [
+        300, 300, 300, 100, 300, 100, 200, 100, 250, 250, 100, 50, 50, 300, 50, 50, 50, 0, 300, 50, 50, //
+      ],
+    ),
+  };
+
+  for (final MapEntry(key: name, value: (profile, mpv, tunneled, early)) in readings.entries) {
+    test('$name leaves every test file within 50 ms', () {
+      for (var i = 0; i < files.length; i++) {
+        final (width, fps, hdr, codec) = files[i];
+        final correction = tvSyncCorrectionFor(
+          profile: profile,
+          width: width,
+          fps: fps,
+          hdr: hdr,
+          audioCodec: codec,
+          mpv: mpv,
+          tunneled: tunneled,
+        );
+        expect(correction.audioMs, 0, reason: 'file ${i + 1}');
+        expect(correction.subtitleMs, closeTo(early[i], 50), reason: 'file ${i + 1}');
+      }
+    });
+  }
+
+  test('a tunneled session uses the server\'s frame rate', () {
+    expect(
+      tvSyncCorrectionFromStats({
+        'videoWidth': 1920,
+        'videoFps': null,
+        'contentFps': 23.976,
+        'audioMimeType': 'audio/eac3',
+        'tunnelingStatus': 'Active',
+      }, profile: TvSyncProfile.c7k),
+      (audioMs: 0, subtitleMs: 150),
+    );
+  });
+
   group('corrector', () {
     late _FakePlayer player;
     late TvSyncCorrector corrector;
@@ -128,7 +228,7 @@ void main() {
       resetSharedPreferencesForTest();
       SettingsService.resetForTesting();
       final settings = await SettingsService.getInstance();
-      await settings.write(SettingsService.tvSyncProfile, TvSyncProfile.c7k);
+      await settings.write(SettingsService.tvSyncProfile, TvSyncProfile.c7kLateAudio);
       player = _FakePlayer();
       corrector = TvSyncCorrector(retryDelay: Duration.zero, attempts: 3);
     });

@@ -3,7 +3,7 @@
 ///
 /// The values were measured on a TCL C7K 98" and a C7L 75" (both firmware
 /// V8-0012T01-LF1V643) with flash/beep/subtitle test files. Other TVs do not
-/// need them, so the correction is opt-in, with one profile per model.
+/// need them, so the correction is opt-in, with a profile for each model.
 library;
 
 import '../mpv/mpv.dart';
@@ -17,11 +17,23 @@ typedef TvSyncCorrection = ({int audioMs, int subtitleMs});
 const TvSyncCorrection noTvSyncCorrection = (audioMs: 0, subtitleMs: 0);
 
 /// Which TV's measurements to apply. Stored by name.
-enum TvSyncProfile { off, c7k, c7l }
+///
+/// [c7k] and [c7l] keep the sound as it is and delay subtitles. [c7kLateAudio]
+/// is for a C7K that has got into a state, cleared by a full restart, where
+/// 1080p SDR sound runs late.
+enum TvSyncProfile { off, c7k, c7l, c7kLateAudio }
+
+/// What a correction depends on.
+typedef _Format = ({int width, double fps, bool hdr, String codec});
+
+bool _isUhd(_Format f) => f.width > 1920;
+bool _isDolby(_Format f) => f.codec.contains('ac3') || f.codec.contains('ac-3') || f.codec.contains('ec-3');
+bool _isDts(_Format f) => f.codec.contains('dts') || f.codec == 'dca';
 
 /// The correction for one format. A negative audio value plays the sound
 /// earlier; a positive subtitle value shows subtitles later. [audioCodec] is
-/// the backend's name for it (`audio/eac3`, `ac3`, ...), if known.
+/// the backend's name for it (`audio/eac3`, `ac3`, ...), if known. [tunneled]
+/// only applies to ExoPlayer.
 TvSyncCorrection tvSyncCorrectionFor({
   required TvSyncProfile profile,
   required int width,
@@ -29,68 +41,101 @@ TvSyncCorrection tvSyncCorrectionFor({
   required bool hdr,
   String? audioCodec,
   bool mpv = false,
-}) => switch (profile) {
-  TvSyncProfile.off => noTvSyncCorrection,
-  TvSyncProfile.c7k => _c7k(width: width, fps: fps, hdr: hdr),
-  TvSyncProfile.c7l => (
-    audioMs: 0,
-    subtitleMs: mpv
-        ? _c7lMpvSubtitleMs(width, fps, audioCodec?.toLowerCase() ?? '')
-        : _c7lExoSubtitleMs(width, fps, hdr, audioCodec?.toLowerCase() ?? ''),
-  ),
-};
-
-/// The C7K shifts by video format alone.
-TvSyncCorrection _c7k({required int width, required double fps, required bool hdr}) {
-  // 47.952 fps and up: only the subtitles run slightly early.
-  if (fps >= 31) return (audioMs: 0, subtitleMs: 100);
-
-  // Above 1920 wide (4K): subtitles are early, by less at higher rates in SDR.
-  if (width > 1920) {
-    if (hdr || (fps >= 24.5 && fps < 27)) return (audioMs: 0, subtitleMs: 250);
-    return (audioMs: 0, subtitleMs: fps < 24.5 ? 300 : 200);
-  }
-
-  // 1080p and below: HDR has early subtitles, SDR has late sound.
-  return hdr ? (audioMs: 0, subtitleMs: 400) : (audioMs: -400, subtitleMs: 0);
+  bool tunneled = false,
+}) {
+  final f = (width: width, fps: fps, hdr: hdr, codec: audioCodec?.toLowerCase() ?? '');
+  TvSyncCorrection subtitles(int ms) => (audioMs: 0, subtitleMs: ms);
+  return switch (profile) {
+    TvSyncProfile.off => noTvSyncCorrection,
+    TvSyncProfile.c7k => subtitles(
+      mpv
+          ? _c7kMpv(f)
+          : tunneled
+          ? _c7kTunneled(f)
+          : _c7kExo(f),
+    ),
+    // Not measured tunneled; it uses the untunneled ExoPlayer values.
+    TvSyncProfile.c7l => subtitles(mpv ? _c7lMpv(f) : _c7lExo(f)),
+    // Tunneling itself cures the late sound.
+    TvSyncProfile.c7kLateAudio => tunneled ? noTvSyncCorrection : _c7kLateAudio(f),
+  };
 }
 
-/// The C7L keeps sound in step; only its subtitles are early. The two players
-/// measure differently: under ExoPlayer the amount also depends heavily on the
-/// audio codec.
-int _c7lExoSubtitleMs(int width, double fps, bool hdr, String codec) {
-  // Dolby Digital (Plus): nearly in step at every size measured.
-  if (codec.contains('ac3') || codec.contains('ac-3') || codec.contains('ec-3')) return 50;
-  if (codec.contains('dts') || codec == 'dca') return 0;
+// Subtitle delays, each from readings of the same 21 test files.
 
-  final uhd = width > 1920;
-  if (fps >= 31) return uhd ? 50 : 100;
-  if (fps >= 27) return uhd ? 100 : 200;
-  return uhd && (hdr || fps >= 24.5) ? 250 : 300;
+int _c7kMpv(_Format f) {
+  if (f.fps >= 31) return _isUhd(f) ? 100 : 125;
+  if (f.fps >= 27) return _isUhd(f) ? 200 : 250;
+  return _isUhd(f) ? 300 : 350;
+}
+
+int _c7kExo(_Format f) {
+  if (f.fps >= 31) return _isUhd(f) ? 50 : 100;
+  if (f.fps >= 27) return _isUhd(f) ? 100 : 150;
+  if (_isUhd(f)) return 300;
+  if (_isDts(f)) return 300;
+  return _isDolby(f) || f.hdr ? 350 : 250;
+}
+
+int _c7kTunneled(_Format f) {
+  if (_isDts(f)) return 50;
+  if (_isDolby(f)) {
+    if (f.fps >= 31) return 50;
+    if (f.fps < 24.5) return 150;
+    return _isUhd(f) ? 100 : 50;
+  }
+  if (f.fps >= 31) return _isUhd(f) ? 50 : 100;
+  if (f.fps >= 27) return _isUhd(f) ? 100 : 150;
+  if (!_isUhd(f)) return 300;
+  if (f.fps >= 24.5) return 200;
+  return f.hdr ? 250 : 300;
+}
+
+int _c7lExo(_Format f) {
+  // Dolby Digital (Plus): nearly in step at every size measured.
+  if (_isDolby(f)) return 50;
+  if (_isDts(f)) return 0;
+  if (f.fps >= 31) return _isUhd(f) ? 50 : 100;
+  if (f.fps >= 27) return _isUhd(f) ? 100 : 200;
+  return _isUhd(f) && (f.hdr || f.fps >= 24.5) ? 250 : 300;
 }
 
 /// Under mpv, Dolby is as early as everything else and DTS a little more so.
-int _c7lMpvSubtitleMs(int width, double fps, String codec) {
-  final uhd = width > 1920;
-  if (fps >= 31) return uhd ? 100 : 125;
-  if (codec.contains('dts') || codec == 'dca') return 350;
-  if (fps >= 27) return 200;
-  return uhd && fps >= 24.5 ? 250 : 300;
+int _c7lMpv(_Format f) {
+  if (f.fps >= 31) return _isUhd(f) ? 100 : 125;
+  if (_isDts(f)) return 350;
+  if (f.fps >= 27) return 200;
+  return _isUhd(f) && f.fps >= 24.5 ? 250 : 300;
+}
+
+/// The late-audio state, measured by video format alone.
+TvSyncCorrection _c7kLateAudio(_Format f) {
+  // 47.952 fps and up: only the subtitles run slightly early.
+  if (f.fps >= 31) return (audioMs: 0, subtitleMs: 100);
+
+  // Above 1920 wide (4K): subtitles are early, by less at higher rates in SDR.
+  if (_isUhd(f)) {
+    if (f.hdr || (f.fps >= 24.5 && f.fps < 27)) return (audioMs: 0, subtitleMs: 250);
+    return (audioMs: 0, subtitleMs: f.fps < 24.5 ? 300 : 200);
+  }
+
+  // 1080p and below: HDR has early subtitles, SDR has late sound.
+  return f.hdr ? (audioMs: 0, subtitleMs: 400) : (audioMs: -400, subtitleMs: 0);
 }
 
 /// The correction for what [Player.getStats] reports, or null while the size,
 /// frame rate or (when [requireAudio], for a profile that uses it) audio codec
 /// is still unknown.
 ///
-/// ExoPlayer and mpv report the format under different keys. A session that is
-/// actually tunneled needs no correction, and writing an audio delay would
-/// turn tunneling off.
+/// ExoPlayer and mpv report the format under different keys.
 TvSyncCorrection? tvSyncCorrectionFromStats(
   Map<String, dynamic> stats, {
   required TvSyncProfile profile,
   bool requireAudio = true,
 }) {
-  if (stats['tunnelingStatus'] == 'Active') return noTvSyncCorrection;
+  final tunneled = stats['tunnelingStatus'] == 'Active';
+  // Writing an audio delay would turn tunneling off.
+  if (tunneled && profile == TvSyncProfile.c7kLateAudio) return noTvSyncCorrection;
 
   double? number(Object? raw) {
     final value = raw is num ? raw.toDouble() : double.tryParse(raw?.toString() ?? '');
@@ -98,7 +143,9 @@ TvSyncCorrection? tvSyncCorrectionFromStats(
   }
 
   final width = number(stats['video-params/w'] ?? stats['videoWidth']);
-  final fps = number(stats['container-fps'] ?? stats['videoFps']);
+  // A tunneled ExoPlayer session renders no frames back to measure a rate
+  // from, which leaves the server's.
+  final fps = number(stats['container-fps'] ?? stats['videoFps'] ?? stats['contentFps']);
   if (width == null || fps == null) return null;
 
   // Android's MediaFormat transfer constants: 6 is ST 2084 (PQ), 7 is HLG.
@@ -112,7 +159,7 @@ TvSyncCorrection? tvSyncCorrectionFromStats(
       stats['videoMimeType'] == 'video/dolby-vision';
 
   final audioCodec = (stats['audio-codec-name'] ?? stats['audioMimeType'])?.toString();
-  if (profile == TvSyncProfile.c7l && requireAudio && (audioCodec == null || audioCodec.isEmpty)) return null;
+  if (profile != TvSyncProfile.c7kLateAudio && requireAudio && (audioCodec == null || audioCodec.isEmpty)) return null;
 
   return tvSyncCorrectionFor(
     profile: profile,
@@ -122,6 +169,7 @@ TvSyncCorrection? tvSyncCorrectionFromStats(
     audioCodec: audioCodec,
     // Only mpv reports its own property names, including as ExoPlayer's fallback.
     mpv: stats.containsKey('video-params/w'),
+    tunneled: tunneled,
   );
 }
 

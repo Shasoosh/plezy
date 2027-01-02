@@ -461,7 +461,9 @@ class PlayerAndroid extends PlayerBase {
     if (disposed) return {};
     try {
       final result = await invoke<Map>('getStats');
-      return Map<String, dynamic>.from(result ?? {});
+      // The server's frame rate for a direct play, for readers that need one
+      // when ExoPlayer cannot measure it (tunneled playback).
+      return {...Map<String, dynamic>.from(result ?? {}), 'contentFps': ?_contentFrameRate};
     } catch (e) {
       return {};
     }

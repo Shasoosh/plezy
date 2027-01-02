@@ -444,6 +444,7 @@
     "dvConversionHevcStripDescription": "Strip Dolby Vision RPU/EL layers and present plain HEVC",
     "tvSyncCorrection": "TV sync correction",
     "tvSyncProfileOff": "Off",
+    "tvSyncProfileC7kLateAudio": "TCL C7K (late audio)",
     "tvSyncCorrectionDescription": "Automatically offset audio and subtitles to match what is playing",
     "disableDolbyVision": "Disable Dolby Vision",
     "disableDolbyVisionDescription": "Play the file's HDR10 or HLG layer instead of Dolby Vision, when it has one",

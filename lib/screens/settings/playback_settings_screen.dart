@@ -620,6 +620,7 @@ class PlaybackSettingsScreen extends StatelessWidget {
     TvSyncProfile.off => t.settings.tvSyncProfileOff,
     TvSyncProfile.c7k => 'TCL C7K',
     TvSyncProfile.c7l => 'TCL C7L',
+    TvSyncProfile.c7kLateAudio => t.settings.tvSyncProfileC7kLateAudio,
   };
 
   Widget _disableDolbyVisionTile() => SettingSwitchTile(
